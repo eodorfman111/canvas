@@ -1,7 +1,7 @@
 /* Canvas Daily Brief service worker: offline shell + cached API reads + web push. */
 
-const SHELL_CACHE = "cdb-shell-v1";
-const DATA_CACHE = "cdb-data-v1";
+const SHELL_CACHE = "cdb-shell-v2";
+const DATA_CACHE = "cdb-data-v2";
 const SHELL_ASSETS = ["/", "/calendar", "/syllabus", "/settings", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -44,7 +44,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // App shell: cache first.
+  // Pages: network first. Cached HTML points at hashed /_next/ chunks that a deploy deletes,
+  // so serving it cache-first leaves an unstyled page whose scripts 404.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
+    );
+    return;
+  }
+
+  // Static assets: cache first, their URLs are content-hashed.
   event.respondWith(
     caches.match(request).then(
       (cached) =>
