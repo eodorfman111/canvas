@@ -15,6 +15,7 @@ dependencies = [
     "py-vapid>=1.9.0",
     "python-multipart>=0.0.9",
     "psycopg[binary]>=3.1.19",
+    "pypdf>=4.2.0",
 ]
 
 [project.optional-dependencies]

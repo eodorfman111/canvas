@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import Course
 from app.schemas import CourseBufferUpdate, CourseOut, CourseSyllabusOut
+from app.syllabus import UnsupportedSyllabus, extract_text
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -37,5 +38,33 @@ def set_course_buffer(
     if course is None:
         raise HTTPException(status_code=404, detail="Course not found")
     course.buffer_days_override = payload.buffer_days_override
+    session.commit()
+    return course
+
+
+@router.post("/{course_id}/syllabus", response_model=CourseSyllabusOut)
+async def upload_syllabus(
+    course_id: int,
+    file: UploadFile,
+    session: Session = Depends(get_session),
+) -> Course:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    try:
+        course.syllabus_body = extract_text(file.filename or "", await file.read())
+    except UnsupportedSyllabus as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    session.commit()
+    return course
+
+
+@router.delete("/{course_id}/syllabus", response_model=CourseSyllabusOut)
+def clear_syllabus(course_id: int, session: Session = Depends(get_session)) -> Course:
+    course = session.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    course.syllabus_body = None
     session.commit()
     return course

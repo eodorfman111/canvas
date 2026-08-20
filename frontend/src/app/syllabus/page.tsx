@@ -23,6 +23,23 @@ export default function SyllabusPage() {
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  function replaceCourse(updated: Course) {
+    setCourses((current) => current.map((c) => (c.id === updated.id ? updated : c)));
+  }
+
+  async function run(courseId: number, action: () => Promise<Course>) {
+    setBusyId(courseId);
+    setError(null);
+    try {
+      replaceCourse(await action());
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   useEffect(() => {
     api
@@ -74,9 +91,37 @@ export default function SyllabusPage() {
             <span className="text-slate-500">{openId === course.id ? "−" : "+"}</span>
           </button>
           {openId === course.id && (
-            <pre className="whitespace-pre-wrap border-t border-slate-800 p-4 text-sm text-slate-300">
-              {text || "No syllabus text synced for this course."}
-            </pre>
+            <div className="space-y-3 border-t border-slate-800 p-4">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                <label className="cursor-pointer rounded-lg border border-slate-700 px-3 py-2">
+                  {course.syllabus_body ? "Replace file" : "Upload syllabus"}
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md,.html"
+                    className="hidden"
+                    disabled={busyId === course.id}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void run(course.id, () => api.uploadSyllabus(course.id, file));
+                    }}
+                  />
+                </label>
+                {course.syllabus_body && (
+                  <button
+                    disabled={busyId === course.id}
+                    onClick={() => void run(course.id, () => api.clearSyllabus(course.id))}
+                    className="rounded-lg border border-slate-700 px-3 py-2"
+                  >
+                    Remove
+                  </button>
+                )}
+                <span>PDF, Word (.docx), or text</span>
+              </div>
+              <pre className="whitespace-pre-wrap text-sm text-slate-300">
+                {text || "No syllabus yet — upload the file your professor handed out."}
+              </pre>
+            </div>
           )}
         </div>
       ))}

@@ -69,9 +69,21 @@ hostname is ever returned to the browser, so treat it like a password. The same 
 every `SYNC_INTERVAL_MINUTES`.
 
 Feed events give assignment name, due date and Canvas link; the course is taken from the
-`Name [COURSE]` suffix Canvas puts in the summary. The feed carries **no submission state**, so feed
-and CSV items are ticked off by hand with the checkbox on each card (`PATCH
-/api/assignments/:id/completion`).
+`Name [COURSE]` suffix Canvas puts in the summary, falling back to a leading course code such as
+`COP4600-0647 - Operating Systems`. The feed carries **no submission state**, so feed and CSV items
+are ticked off by hand with the checkbox on each card (`PATCH /api/assignments/:id/completion`).
+
+The feed also contains class meetings (`event-calendar-event-*` UIDs) alongside real deadlines
+(`event-assignment-*`). Meetings are stored with `kind="event"`: they appear on the calendar but are
+never in the brief, because a lecture is not something to finish early.
+
+### Syllabi
+
+Without an API token Canvas will not hand over `syllabus_body`, so syllabi are uploaded per course
+on the **Syllabus** tab — PDF, Word (`.docx`), or plain text, up to 10 MB. Text is extracted on the
+server (`pypdf` for PDF, the OOXML document part for Word) and stored as the course's syllabus body,
+so it is searchable alongside API-synced syllabi. Scanned/image-only PDFs have no text layer and are
+rejected.
 
 ### CSV import
 
@@ -137,6 +149,7 @@ local development.
 | `GET` | `/api/assignments/:id` | assignment detail |
 | `GET` | `/api/courses`, `/api/courses/syllabi` | courses and syllabus text |
 | `PATCH` | `/api/courses/:id/buffer` | per-course buffer override |
+| `POST`/`DELETE` | `/api/courses/:id/syllabus` | upload or clear a syllabus file |
 | `GET`/`PATCH` | `/api/settings` | buffer days, notification time, calendar feed URL |
 | `PATCH` | `/api/assignments/:id/completion` | mark a feed/CSV item done |
 | `POST` | `/api/sync` | force a sync from the active source |

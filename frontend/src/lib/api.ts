@@ -97,6 +97,17 @@ export const api = {
     }
     return (await response.json()) as { imported: number };
   },
+  uploadSyllabus: async (courseId: number, file: File): Promise<Course> => {
+    const body = new FormData();
+    body.append("file", file);
+    const response = await fetch(`/api/courses/${courseId}/syllabus`, { method: "POST", body });
+    if (!response.ok) {
+      throw new Error(`${response.status}: ${(await response.text()).slice(0, 200)}`);
+    }
+    return (await response.json()) as Course;
+  },
+  clearSyllabus: (courseId: number) =>
+    request<Course>(`/courses/${courseId}/syllabus`, { method: "DELETE" }),
   pushConfig: () => request<{ public_key: string; configured: boolean }>("/push/config"),
   subscribePush: (subscription: PushSubscriptionJSON) =>
     request<{ status: string }>("/push/subscribe", {
