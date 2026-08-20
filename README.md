@@ -1,0 +1,112 @@
+# Canvas Daily Brief
+
+A single-user PWA that syncs with Canvas LMS and answers one question: **what do I need to work on
+today?** Assignments surface a configurable number of days *before* their real Canvas due date, so
+nothing is a surprise on the deadline.
+
+- `backend/` — FastAPI + SQLite. Owns the Canvas token, the sync job, and the buffer logic.
+- `frontend/` — Next.js PWA (installable, works offline against cached data).
+
+## How the buffer works
+
+```
+buffered_due_at = due_at - (per_course_override ?? global_buffer_days)
+```
+
+- **Today's brief** — every unsubmitted assignment whose `buffered_due_at` has already arrived
+  (including overdue items), sorted by real `due_at` ascending.
+- **Upcoming** — assignments whose `buffered_due_at` falls in the next 7 days.
+- **Calendar** — month grid keyed on `buffered_due_at`, so a dot on the 10th means "start this on
+  the 10th", not "it's due the 10th".
+
+## Local development
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env        # fill in CANVAS_BASE_URL and CANVAS_ACCESS_TOKEN
+uvicorn app.main:app --reload --port 8000
+```
+
+No Canvas token yet? Seed realistic fake data instead:
+
+```bash
+python -m scripts.seed_demo
+```
+
+Tests and lint:
+
+```bash
+pytest
+ruff check . && ruff format --check .
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev     # http://localhost:3000, proxies /api to BACKEND_URL (default http://127.0.0.1:8000)
+```
+
+## Canvas integration
+
+All Canvas calls happen server-side in `backend/app/canvas.py`; the token is never sent to the
+browser. On each sync the backend pulls:
+
+| Endpoint | Used for |
+| --- | --- |
+| `GET /courses?enrollment_state=active` | active course list |
+| `GET /courses/:id?include[]=syllabus_body` | full syllabus text |
+| `GET /courses/:id/assignments?include[]=submission` | assignments + submission state |
+| `GET /users/self/todo` | cross-check for outstanding items |
+
+Requests use `per_page=100`, follow `Link: rel="next"` headers, and are throttled to stay well
+inside Canvas's ~700 requests / 10 minutes per token. A background scheduler re-syncs every
+`SYNC_INTERVAL_MINUTES` (default 90); page loads read only from SQLite. `POST /api/sync` forces a
+sync on demand.
+
+### Getting a Canvas token
+
+Canvas → **Account → Settings → Approved Integrations → + New Access Token**. Paste it into
+`backend/.env` as `CANVAS_ACCESS_TOKEN`.
+
+## Notifications
+
+1. Generate VAPID keys: `cd backend && python -m app.vapid_keys`, paste both into `.env`.
+2. Open the PWA, go to **Settings**, enable notifications and pick a time.
+3. A minute-resolution scheduler fires the daily brief push at that local time.
+4. `POST /api/push/test` sends one immediately.
+
+Web push requires HTTPS (localhost is exempt) and, on iOS, the app must be added to the home screen
+first.
+
+## Deployment
+
+`render.yaml` defines both services. Set `CANVAS_BASE_URL`, `CANVAS_ACCESS_TOKEN`, `VAPID_*`,
+`TIMEZONE`, and `CORS_ORIGINS` on the API service, and `BACKEND_URL` on the web service. The SQLite
+file lives on a mounted disk so it survives deploys.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/brief/today` | today's brief |
+| `GET` | `/api/brief/upcoming?days=7` | upcoming buffered items |
+| `GET` | `/api/calendar?start=&end=` | buffered dates in a range |
+| `GET` | `/api/assignments/:id` | assignment detail |
+| `GET` | `/api/courses`, `/api/courses/syllabi` | courses and syllabus text |
+| `PATCH` | `/api/courses/:id/buffer` | per-course buffer override |
+| `GET`/`PATCH` | `/api/settings` | buffer days, notification time |
+| `POST` | `/api/sync` | force a Canvas sync |
+| `POST` | `/api/push/subscribe`, `/api/push/test` | web push |
+
+## Not in this MVP
+
+Multi-user/OAuth, grade-weighted priority, workload clustering warnings, what-if grade calculator,
+calendar export, and announcement parsing are deliberately out of scope — the data model keeps
+`points_possible` and course/term fields so those can be layered on later. The app is read-only
+against Canvas; no submissions or grade edits.

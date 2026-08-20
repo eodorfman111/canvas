@@ -1,0 +1,86 @@
+export type Assignment = {
+  id: number;
+  canvas_assignment_id: number;
+  course_id: number;
+  course_name: string;
+  name: string;
+  description: string | null;
+  due_at: string | null;
+  buffered_due_at: string | null;
+  buffer_days: number;
+  points_possible: number | null;
+  html_url: string | null;
+  submission_status: string;
+};
+
+export type Brief = {
+  generated_for: string;
+  buffer_days: number;
+  items: Assignment[];
+};
+
+export type Course = {
+  id: number;
+  canvas_course_id: number;
+  name: string;
+  course_code: string | null;
+  term: string | null;
+  buffer_days_override: number | null;
+  syllabus_body?: string | null;
+};
+
+export type Settings = {
+  buffer_days: number;
+  notification_time: string;
+  notifications_enabled: boolean;
+  last_synced_at: string | null;
+};
+
+export type SyncResult = {
+  courses: number;
+  assignments: number;
+  synced_at: string;
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`${response.status}: ${detail.slice(0, 200)}`);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  today: () => request<Brief>("/brief/today"),
+  upcoming: (days = 7) => request<Assignment[]>(`/brief/upcoming?days=${days}`),
+  calendar: (start: string, end: string) =>
+    request<Assignment[]>(`/calendar?start=${start}&end=${end}`),
+  assignment: (id: number) => request<Assignment>(`/assignments/${id}`),
+  courses: () => request<Course[]>("/courses"),
+  syllabi: () => request<Course[]>("/courses/syllabi"),
+  settings: () => request<Settings>("/settings"),
+  updateSettings: (body: Partial<Settings>) =>
+    request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(body) }),
+  setCourseBuffer: (courseId: number, bufferDays: number | null) =>
+    request<Course>(`/courses/${courseId}/buffer`, {
+      method: "PATCH",
+      body: JSON.stringify({ buffer_days_override: bufferDays }),
+    }),
+  sync: () => request<SyncResult>("/sync", { method: "POST" }),
+  pushConfig: () => request<{ public_key: string; configured: boolean }>("/push/config"),
+  subscribePush: (subscription: PushSubscriptionJSON) =>
+    request<{ status: string }>("/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(subscription),
+    }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ status: string }>("/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
+};
