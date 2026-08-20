@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { api, type Course, type Settings } from "@/lib/api";
+import { api, type Course, type Settings, type SettingsUpdate } from "@/lib/api";
 import { disablePush, enablePush, pushSupported } from "@/lib/push";
 
 export default function SettingsPage() {
@@ -10,6 +10,7 @@ export default function SettingsPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedUrl, setFeedUrl] = useState("");
 
   useEffect(() => {
     Promise.all([api.settings(), api.courses()])
@@ -22,13 +23,44 @@ export default function SettingsPage() {
       );
   }, []);
 
-  async function patch(body: Partial<Settings>) {
+  async function patch(body: SettingsUpdate) {
     try {
       setSettings(await api.updateSettings(body));
       setStatus("Saved");
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
+    }
+  }
+
+  async function saveFeedUrl(url: string) {
+    await patch({ ics_feed_url: url });
+    // The URL is a secret; keep it out of component state once it is stored server-side.
+    setFeedUrl("");
+    const refreshed = await api.settings();
+    setSettings(refreshed);
+    setCourses(await api.courses());
+  }
+
+  async function importCsv(file: File) {
+    try {
+      const { imported } = await api.importCsv(file);
+      setStatus(`Imported ${imported} assignment${imported === 1 ? "" : "s"}`);
+      setCourses(await api.courses());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Import failed");
+    }
+  }
+
+  async function syncNow() {
+    try {
+      await api.sync();
+      setSettings(await api.settings());
+      setStatus("Synced");
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sync failed");
     }
   }
 
@@ -75,6 +107,72 @@ export default function SettingsPage() {
         </p>
       )}
       {status && !error && <p className="text-sm text-emerald-400">{status}</p>}
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Data source</h2>
+        <p className="text-sm text-slate-500">
+          No Canvas API token? Paste your private calendar feed URL (Canvas &rarr; Calendar &rarr;
+          Calendar Feed). It is stored on the server and never sent back to this page.
+        </p>
+        <p className="text-sm">
+          Currently syncing from:{" "}
+          <span className="text-sky-400">
+            {settings.sync_source === "canvas_api"
+              ? "Canvas API token"
+              : settings.sync_source === "ics"
+                ? `calendar feed (${settings.ics_feed_host})`
+                : "manual imports only"}
+          </span>
+        </p>
+        <div className="flex gap-2">
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={
+              settings.ics_feed_configured ? "Feed saved — paste to replace" : "https://…/feeds/…ics"
+            }
+            value={feedUrl}
+            onChange={(event) => setFeedUrl(event.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-sm"
+          />
+          <button
+            onClick={() => saveFeedUrl(feedUrl)}
+            disabled={feedUrl.trim() === ""}
+            className="rounded-lg bg-sky-600 px-3 py-1 text-sm font-medium disabled:opacity-50"
+          >
+            Save
+          </button>
+          {settings.ics_feed_configured && (
+            <button
+              onClick={() => saveFeedUrl("")}
+              className="rounded-lg border border-slate-700 px-3 py-1 text-sm"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <button onClick={syncNow} className="rounded-lg border border-slate-700 px-3 py-1 text-sm">
+          Sync now
+        </button>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Import CSV</h2>
+        <p className="text-sm text-slate-500">
+          One-time data drop for anything the feed misses. Columns:{" "}
+          <code className="text-slate-400">course,name,due_at,points_possible,url</code>
+        </p>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void importCsv(file);
+            event.target.value = "";
+          }}
+          className="w-full text-sm text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-1 file:text-sm file:text-slate-200"
+        />
+      </section>
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">

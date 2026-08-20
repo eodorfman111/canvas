@@ -21,7 +21,9 @@ class Course(Base):
     __tablename__ = "courses"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    canvas_course_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    canvas_course_id: Mapped[int | None] = mapped_column(
+        Integer, unique=True, index=True, nullable=True
+    )
     name: Mapped[str] = mapped_column(String(512))
     course_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     syllabus_body: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -38,7 +40,11 @@ class Assignment(Base):
     __tablename__ = "assignments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    canvas_assignment_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    # Stable key across syncs. Canvas API items use "canvas-assignment-<id>", calendar-feed
+    # items reuse the VEVENT UID, and imported rows get a hash of course + name + due date.
+    external_uid: Mapped[str] = mapped_column(String(256), unique=True, index=True)
+    canvas_assignment_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(16), default="canvas_api")
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(512))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -46,6 +52,8 @@ class Assignment(Base):
     points_possible: Mapped[float | None] = mapped_column(Float, nullable=True)
     html_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     submission_status: Mapped[str] = mapped_column(String(32), default="unsubmitted")
+    # Feed and CSV sources carry no submission state, so the user marks those done by hand.
+    manually_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_todo: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -59,6 +67,8 @@ class UserSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     buffer_days: Mapped[int] = mapped_column(Integer, default=2)
+    # Canvas "Calendar Feed" URL: a per-user secret .ics link that needs no access token.
+    ics_feed_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     notification_time: Mapped[str] = mapped_column(String(5), default="07:00")
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -73,7 +73,7 @@ export default function TodayPage() {
           </p>
         )}
         {brief?.items.map((assignment) => (
-          <AssignmentCard key={assignment.id} assignment={assignment} />
+          <AssignmentCard key={assignment.id} assignment={assignment} onCompletionChange={load} />
         ))}
       </section>
 
@@ -83,7 +83,7 @@ export default function TodayPage() {
             Coming up this week
           </h2>
           {soon.map((assignment) => (
-            <AssignmentCard key={assignment.id} assignment={assignment} />
+            <AssignmentCard key={assignment.id} assignment={assignment} onCompletionChange={load} />
           ))}
         </section>
       )}

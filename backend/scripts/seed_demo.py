@@ -54,6 +54,7 @@ def main() -> None:
             course = by_canvas_id[course_canvas_id]
             session.merge(
                 Assignment(
+                    external_uid=f"canvas-assignment-{9000 + index}",
                     canvas_assignment_id=9000 + index,
                     course_id=course.id,
                     name=title,

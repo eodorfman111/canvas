@@ -7,7 +7,7 @@ class CourseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    canvas_course_id: int
+    canvas_course_id: int | None = None
     name: str
     course_code: str | None = None
     term: str | None = None
@@ -22,7 +22,9 @@ class AssignmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    canvas_assignment_id: int
+    canvas_assignment_id: int | None = None
+    source: str
+    manually_completed: bool
     course_id: int
     course_name: str
     name: str
@@ -42,18 +44,30 @@ class BriefOut(BaseModel):
 
 
 class SettingsOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     buffer_days: int
     notification_time: str
     notifications_enabled: bool
     last_synced_at: datetime | None = None
+    # The feed URL is a bearer-like secret, so only its shape is echoed back.
+    ics_feed_configured: bool
+    ics_feed_host: str | None = None
+    sync_source: str
 
 
 class SettingsUpdate(BaseModel):
     buffer_days: int | None = Field(default=None, ge=0, le=60)
     notification_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     notifications_enabled: bool | None = None
+    # Empty string clears the stored feed URL.
+    ics_feed_url: str | None = None
+
+
+class CompletionUpdate(BaseModel):
+    manually_completed: bool
+
+
+class ImportResult(BaseModel):
+    imported: int
 
 
 class CourseBufferUpdate(BaseModel):
@@ -64,6 +78,7 @@ class SyncResult(BaseModel):
     courses: int
     assignments: int
     synced_at: datetime
+    source: str = "canvas_api"
 
 
 class PushKeys(BaseModel):

@@ -1,6 +1,8 @@
 export type Assignment = {
   id: number;
-  canvas_assignment_id: number;
+  canvas_assignment_id: number | null;
+  source: "canvas_api" | "ics" | "manual";
+  manually_completed: boolean;
   course_id: number;
   course_name: string;
   name: string;
@@ -21,7 +23,7 @@ export type Brief = {
 
 export type Course = {
   id: number;
-  canvas_course_id: number;
+  canvas_course_id: number | null;
   name: string;
   course_code: string | null;
   term: string | null;
@@ -34,12 +36,19 @@ export type Settings = {
   notification_time: string;
   notifications_enabled: boolean;
   last_synced_at: string | null;
+  ics_feed_configured: boolean;
+  ics_feed_host: string | null;
+  sync_source: "canvas_api" | "ics" | "manual";
 };
+
+/** Write-only field: the feed URL is stored server-side and never returned. */
+export type SettingsUpdate = Partial<Settings> & { ics_feed_url?: string };
 
 export type SyncResult = {
   courses: number;
   assignments: number;
   synced_at: string;
+  source: string;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -64,7 +73,7 @@ export const api = {
   courses: () => request<Course[]>("/courses"),
   syllabi: () => request<Course[]>("/courses/syllabi"),
   settings: () => request<Settings>("/settings"),
-  updateSettings: (body: Partial<Settings>) =>
+  updateSettings: (body: SettingsUpdate) =>
     request<Settings>("/settings", { method: "PATCH", body: JSON.stringify(body) }),
   setCourseBuffer: (courseId: number, bufferDays: number | null) =>
     request<Course>(`/courses/${courseId}/buffer`, {
@@ -72,6 +81,20 @@ export const api = {
       body: JSON.stringify({ buffer_days_override: bufferDays }),
     }),
   sync: () => request<SyncResult>("/sync", { method: "POST" }),
+  setCompletion: (id: number, manuallyCompleted: boolean) =>
+    request<Assignment>(`/assignments/${id}/completion`, {
+      method: "PATCH",
+      body: JSON.stringify({ manually_completed: manuallyCompleted }),
+    }),
+  importCsv: async (file: File): Promise<{ imported: number }> => {
+    const body = new FormData();
+    body.append("file", file);
+    const response = await fetch("/api/import/csv", { method: "POST", body });
+    if (!response.ok) {
+      throw new Error(`${response.status}: ${(await response.text()).slice(0, 200)}`);
+    }
+    return (await response.json()) as { imported: number };
+  },
   pushConfig: () => request<{ public_key: string; configured: boolean }>("/push/config"),
   subscribePush: (subscription: PushSubscriptionJSON) =>
     request<{ status: string }>("/push/subscribe", {

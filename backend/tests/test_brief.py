@@ -15,8 +15,10 @@ def make_course(session, name="Course", override=None, canvas_id=1):
 
 
 def make_assignment(session, course, name, due_at, status="unsubmitted", canvas_id=None):
+    resolved_id = canvas_id or (hash(name) % 1_000_000)
     assignment = Assignment(
-        canvas_assignment_id=canvas_id or (hash(name) % 1_000_000),
+        external_uid=f"canvas-assignment-{resolved_id}",
+        canvas_assignment_id=resolved_id,
         course_id=course.id,
         name=name,
         due_at=due_at,

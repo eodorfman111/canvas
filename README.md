@@ -52,7 +52,40 @@ npm install
 npm run dev     # http://localhost:3000, proxies /api to BACKEND_URL (default http://127.0.0.1:8000)
 ```
 
-## Canvas integration
+## Sync sources
+
+Three sources feed the same SQLite cache, picked in this order:
+
+1. **Canvas API token** — used whenever `CANVAS_ACCESS_TOKEN` is set (richest data: syllabi,
+   descriptions, submission state).
+2. **Canvas calendar feed (no token needed)** — for schools that disable personal access tokens.
+3. **CSV import** — a one-off data drop for anything the feed misses.
+
+### Calendar feed setup (tokenless)
+
+Canvas → **Calendar → Calendar Feed** (bottom-right) gives a private `.ics` URL that needs no
+authentication. Paste it into **Settings → Data source**. It is stored server-side and only its
+hostname is ever returned to the browser, so treat it like a password. The same scheduler polls it
+every `SYNC_INTERVAL_MINUTES`.
+
+Feed events give assignment name, due date and Canvas link; the course is taken from the
+`Name [COURSE]` suffix Canvas puts in the summary. The feed carries **no submission state**, so feed
+and CSV items are ticked off by hand with the checkbox on each card (`PATCH
+/api/assignments/:id/completion`).
+
+### CSV import
+
+**Settings → Import CSV**, header row `course,name,due_at,points_possible,url` (only the first three
+are required). `due_at` accepts `2026-04-02T23:59` or `2026-04-02` (treated as end of day). Re-importing
+the same rows updates them instead of duplicating.
+
+```csv
+course,name,due_at,points_possible,url
+Data Structures,Heap lab,2026-04-02T23:59,25,https://school.instructure.com/courses/12/assignments/7
+Organic Chemistry II,Problem set 4,2026-04-05,30,
+```
+
+## Canvas API integration
 
 All Canvas calls happen server-side in `backend/app/canvas.py`; the token is never sent to the
 browser. On each sync the backend pulls:
@@ -100,8 +133,10 @@ file lives on a mounted disk so it survives deploys.
 | `GET` | `/api/assignments/:id` | assignment detail |
 | `GET` | `/api/courses`, `/api/courses/syllabi` | courses and syllabus text |
 | `PATCH` | `/api/courses/:id/buffer` | per-course buffer override |
-| `GET`/`PATCH` | `/api/settings` | buffer days, notification time |
-| `POST` | `/api/sync` | force a Canvas sync |
+| `GET`/`PATCH` | `/api/settings` | buffer days, notification time, calendar feed URL |
+| `PATCH` | `/api/assignments/:id/completion` | mark a feed/CSV item done |
+| `POST` | `/api/sync` | force a sync from the active source |
+| `POST` | `/api/import/csv` | multipart CSV data drop |
 | `POST` | `/api/push/subscribe`, `/api/push/test` | web push |
 
 ## Not in this MVP

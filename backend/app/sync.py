@@ -8,9 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.brief import get_or_create_settings
-from app.canvas import CanvasClient
+from app.canvas import CanvasClient, CanvasError
 from app.config import Settings
 from app.db import SessionLocal
+from app.ics import sync_from_feed
 from app.models import Assignment, Course
 from app.schemas import SyncResult
 
@@ -68,8 +69,14 @@ def _upsert_assignment(session: Session, course: Course, payload: dict[str, Any]
         select(Assignment).where(Assignment.canvas_assignment_id == canvas_id)
     )
     if assignment is None:
-        assignment = Assignment(canvas_assignment_id=canvas_id, course_id=course.id, name="")
+        assignment = Assignment(
+            external_uid=f"canvas-assignment-{canvas_id}",
+            canvas_assignment_id=canvas_id,
+            course_id=course.id,
+            name="",
+        )
         session.add(assignment)
+    assignment.source = "canvas_api"
     assignment.course_id = course.id
     assignment.name = payload.get("name") or f"Assignment {canvas_id}"
     assignment.description = payload.get("description")
@@ -117,15 +124,47 @@ async def sync_all(session: Session, settings: Settings) -> SyncResult:
     user_settings.last_synced_at = synced_at
     session.commit()
     logger.info("Canvas sync complete: %s courses, %s assignments", course_count, assignment_count)
-    return SyncResult(courses=course_count, assignments=assignment_count, synced_at=synced_at)
+    return SyncResult(
+        courses=course_count,
+        assignments=assignment_count,
+        synced_at=synced_at,
+        source="canvas_api",
+    )
+
+
+def active_source(session: Session, settings: Settings) -> str:
+    """API token wins when present; otherwise fall back to the calendar feed."""
+    if settings.canvas_access_token:
+        return "canvas_api"
+    if get_or_create_settings(session).ics_feed_url:
+        return "ics"
+    return "manual"
+
+
+async def sync_active_source(session: Session, settings: Settings) -> SyncResult:
+    source = active_source(session, settings)
+    if source == "canvas_api":
+        return await sync_all(session, settings)
+    if source == "ics":
+        feed_url = get_or_create_settings(session).ics_feed_url
+        assert feed_url is not None
+        result = await sync_from_feed(session, feed_url)
+        result.source = "ics"
+        return result
+    raise CanvasError(
+        "No sync source configured. Add a Canvas calendar feed URL in Settings, "
+        "or set CANVAS_ACCESS_TOKEN."
+    )
 
 
 async def run_scheduled_sync(settings: Settings) -> None:
     session = SessionLocal()
     try:
-        await sync_all(session, settings)
+        await sync_active_source(session, settings)
+    except CanvasError as exc:
+        logger.info("Scheduled sync skipped: %s", exc)
     except Exception:
-        logger.exception("Scheduled Canvas sync failed")
+        logger.exception("Scheduled sync failed")
         session.rollback()
     finally:
         session.close()
