@@ -105,7 +105,14 @@ export default function CalendarPage() {
             href={`/assignment/${item.id}`}
             className={`block rounded-xl border-l-4 bg-slate-900 p-3 ${urgencyClass(item.due_at)}`}
           >
-            <p className="text-xs uppercase text-slate-400">{item.course_name}</p>
+            <p className="text-xs uppercase text-slate-400">
+              {item.course_name}
+              {item.kind === "event" && (
+                <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] tracking-wide text-slate-400">
+                  class
+                </span>
+              )}
+            </p>
             <p className="font-medium">{item.name}</p>
             <p className="text-xs text-slate-500">Due {formatDateTime(item.due_at)}</p>
           </Link>
