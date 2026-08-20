@@ -52,9 +52,25 @@ export default function AssignmentPage() {
         </div>
         <div className="rounded-xl bg-slate-900 p-3">
           <dt className="text-xs text-slate-500">Status</dt>
-          <dd className="capitalize">{assignment.submission_status}</dd>
+          <dd className="capitalize">
+            {assignment.manually_completed ? "done" : assignment.submission_status}
+          </dd>
         </div>
       </dl>
+
+      <button
+        onClick={() =>
+          api
+            .setCompletion(assignment.id, !assignment.manually_completed)
+            .then(setAssignment)
+            .catch((err: unknown) =>
+              setError(err instanceof Error ? err.message : "Failed to update"),
+            )
+        }
+        className="w-full rounded-lg border border-slate-700 py-2 text-sm"
+      >
+        {assignment.manually_completed ? "Mark not done" : "Mark done"}
+      </button>
 
       {assignment.html_url && (
         <a

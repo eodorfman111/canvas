@@ -57,6 +57,7 @@ export default function SettingsPage() {
     try {
       await api.sync();
       setSettings(await api.settings());
+      setCourses(await api.courses());
       setStatus("Synced");
       setError(null);
     } catch (err) {
