@@ -7,13 +7,11 @@ services:
     buildCommand: pip install -e .
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
-    disk:
-      name: sqlite
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
+      # Postgres connection string (e.g. Neon). Free instances have no persistent
+      # disk, so SQLite data would be lost on every deploy.
       - key: DATABASE_URL
-        value: sqlite:////var/data/canvas_brief.db
+        sync: false
       - key: CANVAS_BASE_URL
         sync: false
       - key: CANVAS_ACCESS_TOKEN

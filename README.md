@@ -119,9 +119,13 @@ first.
 
 ## Deployment
 
-`render.yaml` defines both services. Set `CANVAS_BASE_URL`, `CANVAS_ACCESS_TOKEN`, `VAPID_*`,
-`TIMEZONE`, and `CORS_ORIGINS` on the API service, and `BACKEND_URL` on the web service. The SQLite
-file lives on a mounted disk so it survives deploys.
+`render.yaml` defines both services. Set `DATABASE_URL`, `CANVAS_BASE_URL`, `CANVAS_ACCESS_TOKEN`,
+`VAPID_*`, `TIMEZONE`, and `CORS_ORIGINS` on the API service, and `BACKEND_URL` on the web service.
+
+`DATABASE_URL` accepts SQLite or Postgres; `postgres://` and `postgresql://` URLs are rewritten to
+the `psycopg` driver automatically. Render's free instances have no persistent disk, so use a hosted
+Postgres (e.g. Neon) there — a SQLite file is wiped on every deploy. SQLite stays the default for
+local development.
 
 ## API
 
