@@ -45,6 +45,9 @@ class Assignment(Base):
     external_uid: Mapped[str] = mapped_column(String(256), unique=True, index=True)
     canvas_assignment_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(16), default="canvas_api")
+    # "assignment" is deadline work; "event" is a class meeting or other calendar entry, which
+    # shows on the calendar but is never something to do.
+    kind: Mapped[str] = mapped_column(String(16), default="assignment", index=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(512))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

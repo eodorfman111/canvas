@@ -2,6 +2,8 @@ export type Assignment = {
   id: number;
   canvas_assignment_id: number | null;
   source: "canvas_api" | "ics" | "manual";
+  /** "event" items (class meetings) show on the calendar but are never to-dos. */
+  kind: "assignment" | "event";
   manually_completed: boolean;
   course_id: number;
   course_name: string;

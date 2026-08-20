@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 _ASSIGNMENT_UID = re.compile(r"assignment[-_](\d+)")
 # Canvas writes summaries as "Essay Draft [AML2020]" or "Quiz 5 [Data Structures]".
 _SUMMARY_COURSE = re.compile(r"^(?P<name>.*?)\s*\[(?P<course>[^\]]+)\]\s*$")
+# Class meetings come through titled by section, e.g. "COP4600-0647,1089 - Operating Systems".
+_COURSE_CODE_PREFIX = re.compile(r"^(?P<course>[A-Z]{2,4}\s?\d{4}[A-Z]?)\b")
 
 
 @dataclass
@@ -33,6 +35,12 @@ class IcsEvent:
     due_at: datetime | None
     url: str | None
     description: str | None
+
+    @property
+    def kind(self) -> str:
+        """Canvas UIDs distinguish assignments (`event-assignment-<id>`) from calendar
+        entries such as class meetings (`event-calendar-event-<id>`)."""
+        return "assignment" if _ASSIGNMENT_UID.search(self.uid) else "event"
 
 
 def unfold(text: str) -> list[str]:
@@ -106,9 +114,12 @@ def parse_ics(text: str) -> list[IcsEvent]:
 
 def split_summary(summary: str) -> tuple[str, str | None]:
     match = _SUMMARY_COURSE.match(summary)
-    if not match:
-        return summary, None
-    return match.group("name").strip(), match.group("course").strip()
+    if match:
+        return match.group("name").strip(), match.group("course").strip()
+    prefix = _COURSE_CODE_PREFIX.match(summary)
+    if prefix:
+        return summary, prefix.group("course").replace(" ", "")
+    return summary, None
 
 
 def _course_for(session: Session, label: str | None) -> Course:
@@ -144,6 +155,7 @@ def upsert_events(session: Session, events: list[IcsEvent]) -> int:
         canvas_id = _ASSIGNMENT_UID.search(event.uid)
         assignment.canvas_assignment_id = int(canvas_id.group(1)) if canvas_id else None
         assignment.source = "ics"
+        assignment.kind = event.kind
         assignment.course_id = course.id
         assignment.name = name
         assignment.description = event.description

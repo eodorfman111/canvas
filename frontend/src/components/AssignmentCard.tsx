@@ -29,19 +29,25 @@ export default function AssignmentCard({ assignment, onCompletionChange }: Props
         assignment.due_at,
       )}`}
     >
-      <button
-        type="button"
-        onClick={toggleDone}
-        disabled={busy}
-        aria-label={assignment.manually_completed ? "Mark not done" : "Mark done"}
-        className={`mt-1 h-5 w-5 shrink-0 rounded border ${
-          assignment.manually_completed
-            ? "border-emerald-500 bg-emerald-500 text-slate-950"
-            : "border-slate-600"
-        } text-xs leading-none disabled:opacity-50`}
-      >
-        {assignment.manually_completed ? "✓" : ""}
-      </button>
+      {assignment.kind === "event" ? (
+        <span className="mt-1 shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-400">
+          class
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={toggleDone}
+          disabled={busy}
+          aria-label={assignment.manually_completed ? "Mark not done" : "Mark done"}
+          className={`mt-1 h-5 w-5 shrink-0 rounded border ${
+            assignment.manually_completed
+              ? "border-emerald-500 bg-emerald-500 text-slate-950"
+              : "border-slate-600"
+          } text-xs leading-none disabled:opacity-50`}
+        >
+          {assignment.manually_completed ? "✓" : ""}
+        </button>
+      )}
       <Link href={`/assignment/${assignment.id}`} className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

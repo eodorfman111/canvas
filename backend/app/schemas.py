@@ -24,6 +24,7 @@ class AssignmentOut(BaseModel):
     id: int
     canvas_assignment_id: int | None = None
     source: str
+    kind: str = "assignment"
     manually_completed: bool
     course_id: int
     course_name: str

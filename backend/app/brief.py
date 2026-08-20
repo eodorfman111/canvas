@@ -42,6 +42,8 @@ def buffered_due_at(assignment: Assignment, buffer_days: int) -> datetime | None
 
 
 def is_outstanding(assignment: Assignment) -> bool:
+    if assignment.kind != "assignment":
+        return False
     if assignment.manually_completed:
         return False
     return assignment.submission_status not in SUBMITTED_STATUSES
@@ -52,6 +54,7 @@ def to_out(assignment: Assignment, course: Course, buffer_days: int) -> Assignme
         id=assignment.id,
         canvas_assignment_id=assignment.canvas_assignment_id,
         source=assignment.source,
+        kind=assignment.kind,
         manually_completed=assignment.manually_completed,
         course_id=course.id,
         course_name=course.name,

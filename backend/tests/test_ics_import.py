@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
-from app.brief import get_or_create_settings, todays_brief
+from app.brief import calendar_range, get_or_create_settings, todays_brief
 from app.ics import parse_ics, parse_ics_datetime, split_summary, upsert_events
 from app.importer import ImportError_, import_csv
 from app.models import Assignment, Course
@@ -55,6 +55,31 @@ def test_parse_ics_datetime_handles_floating_and_invalid():
 def test_split_summary_pulls_course_label():
     assert split_summary("Problem Set 4 [CHEM2211]") == ("Problem Set 4", "CHEM2211")
     assert split_summary("Untitled event") == ("Untitled event", None)
+
+
+def test_split_summary_falls_back_to_course_code_prefix():
+    summary = "COP4600-0647,1089 - Operating Systems"
+    assert split_summary(summary) == (summary, "COP4600")
+
+
+def test_class_meetings_are_events_not_todo_items(session):
+    upsert_events(session, parse_ics(FEED))
+    session.commit()
+    settings = get_or_create_settings(session)
+    settings.buffer_days = 0
+    session.commit()
+
+    meeting = session.scalar(
+        select(Assignment).where(Assignment.external_uid.like("event-calendar-event-%"))
+    )
+    assert meeting.kind == "event"
+
+    # Its buffered date is inside the window, but a class meeting is never something to do.
+    day = datetime(2026, 3, 15).date()
+    assert meeting.name not in [
+        item.name for item in todays_brief(session, today=day, tz_name="UTC")
+    ]
+    assert meeting.name in [item.name for item in calendar_range(session, day, day, tz_name="UTC")]
 
 
 def test_upsert_events_is_idempotent_and_links_courses(session):
