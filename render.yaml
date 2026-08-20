@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: canvas-daily-brief-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -e .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      # Postgres connection string (e.g. Neon). Free instances have no persistent
+      # disk, so SQLite data would be lost on every deploy.
+      - key: DATABASE_URL
+        sync: false
+      - key: CANVAS_BASE_URL
+        sync: false
+      - key: CANVAS_ACCESS_TOKEN
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: TIMEZONE
+        value: America/New_York
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: canvas-daily-brief-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      # Set to the API service's public URL, e.g. https://canvas-daily-brief-api.onrender.com
+      - key: BACKEND_URL
+        sync: false
